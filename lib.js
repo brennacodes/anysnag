@@ -6,7 +6,24 @@ export const ANYTYPE_VERSION = "2025-11-08";
 export const DEFAULT_BASE_URL = "http://127.0.0.1:31009";
 export const PAGE_LIMIT = 100;
 export const MAX_EXTRA_PROPERTIES = 4;
-export const SKIPPED_FORMATS = new Set(["object", "files"]);
+// Relation and file formats are not editable through this simple form. The API reports
+// these formats in their plural form ("objects", "files").
+export const SKIPPED_FORMATS = new Set(["objects", "files"]);
+// Read-only, system-managed relations that should never be presented as editable fields,
+// even when their format would otherwise be shown (for example the date formats).
+export const SKIPPED_PROPERTY_KEYS = new Set([
+  "created_date",
+  "last_modified_date",
+  "last_opened_date",
+  "added_date",
+  "creator",
+  "last_modified_by",
+  "backlinks",
+  "links",
+  // The bookmark URL is captured through the dedicated top-level `source` field, so its
+  // relation should not also appear as a manual field.
+  "source"
+]);
 
 // ---------- property identification ----------
 
@@ -24,6 +41,7 @@ export function findExtraProperties(type, tagProperty) {
   return (type.properties || [])
     .filter((p) => p.id !== (tagProperty && tagProperty.id))
     .filter((p) => !SKIPPED_FORMATS.has(p.format))
+    .filter((p) => !SKIPPED_PROPERTY_KEYS.has(p.key))
     .slice(0, MAX_EXTRA_PROPERTIES);
 }
 
@@ -32,6 +50,15 @@ export function findExtraProperties(type, tagProperty) {
 export function buildBody({ includeUrl, title, url }) {
   if (!includeUrl || !url) return "";
   return `[${title}](${url})`;
+}
+
+// Decides where the captured page URL goes. Bookmark objects use the dedicated `source`
+// field (which drives the bookmark preview); every other type gets a markdown link in
+// the body.
+export function buildCapture({ typeKey, title, url, includeUrl }) {
+  if (!includeUrl || !url) return { body: "", source: null };
+  if (typeKey === "bookmark") return { body: "", source: url };
+  return { body: buildBody({ includeUrl, title, url }), source: null };
 }
 
 export function buildTagEntry({ key, format }, checkedValues) {
@@ -67,17 +94,29 @@ export function buildExtraEntry({ key, format }, rawValue) {
   return { key, text: rawValue };
 }
 
-export function buildObjectPayload({ name, typeKey, body, properties }) {
+export function buildObjectPayload({ name, typeKey, body, source, properties }) {
   const payload = { name, type_key: typeKey };
   if (body) payload.body = body;
+  if (source) payload.source = source;
   if (properties && properties.length > 0) payload.properties = properties;
   return payload;
 }
 
 // ---------- response handling ----------
 
+// Pulls a human-readable message out of an Anytype error response body, which looks like
+// { object: "error", status, code, message }. Older or proxied errors may nest the
+// message under `error.message`. Returns null when nothing usable is present.
+export function extractErrorDetail(body) {
+  if (!body) return null;
+  if (body.message) return body.message;
+  if (body.error && body.error.message) return body.error.message;
+  return null;
+}
+
 // Maps an HTTP status to an Anytype API error descriptor, or null when the response is
-// OK. `detail` is an optional message parsed from a 400 response body.
+// OK. `detail` is an optional message parsed from the error response body; it is used for
+// the bad_request, forbidden, and unknown cases.
 export function classifyStatus(status, detail) {
   if (status === 401) {
     return {
@@ -97,6 +136,12 @@ export function classifyStatus(status, detail) {
       message: detail || "The request was rejected as invalid."
     };
   }
+  if (status === 403) {
+    return {
+      kind: "forbidden",
+      message: detail || "Anytype refused the request."
+    };
+  }
   if (status >= 500) {
     return { kind: "server", message: "Anytype's local API returned a server error." };
   }
@@ -105,7 +150,7 @@ export function classifyStatus(status, detail) {
   }
   return {
     kind: "unknown",
-    message: `Unexpected response (${status}) from Anytype.`
+    message: detail || `Unexpected response (${status}) from Anytype.`
   };
 }
 

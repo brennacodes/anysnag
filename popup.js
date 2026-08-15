@@ -1,5 +1,5 @@
 import {
-  buildBody,
+  buildCapture,
   buildExtraEntry,
   buildTagEntry,
   findExtraProperties,
@@ -85,6 +85,15 @@ function renderTagField(type) {
   els.tagField.appendChild(label);
 
   const tags = metadata.tagsByProperty[tagProperty.id] || [];
+
+  if (tags.length === 0) {
+    const hint = document.createElement("p");
+    hint.className = "field-hint";
+    hint.textContent = "No options defined for this property in Anytype yet.";
+    els.tagField.appendChild(hint);
+    return;
+  }
+
   const container = document.createElement("div");
   container.className = "tag-options";
   container.dataset.propertyId = tagProperty.id;
@@ -291,7 +300,8 @@ els.captureForm.addEventListener("submit", async (event) => {
   if (tagEntry) properties.push(tagEntry);
   properties.push(...collectExtraPropertyEntries());
 
-  const body = buildBody({
+  const { body, source } = buildCapture({
+    typeKey: type.key,
     includeUrl: els.includeUrlCheckbox.checked,
     title: els.titleInput.value,
     url: activeTab && activeTab.url
@@ -309,6 +319,7 @@ els.captureForm.addEventListener("submit", async (event) => {
     typeKey: type.key,
     name: els.titleInput.value,
     body,
+    source,
     properties
   });
 

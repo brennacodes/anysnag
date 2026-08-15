@@ -10,7 +10,9 @@ optionally its URL) is saved into Anytype.
 - Reads the active tab's title and URL.
 - Lets you choose an Anytype space and object type.
 - Lets you set tags and up to four additional properties on the new object.
-- Optionally stores the page URL as a markdown link in the object body.
+- Optionally stores the page URL. For bookmark objects the URL goes into the dedicated
+  Source field (driving the bookmark preview); for other types it is added to the object
+  body as a markdown link.
 - Talks directly to the Anytype desktop app's local API. No data leaves your machine.
 
 ## How it works
@@ -42,9 +44,11 @@ tags in Anytype and want the extension to see them.
 
 - `storage`: caches your settings and the synced metadata.
 - `activeTab`: reads the current tab's title and URL when you open the popup.
-- Host access to `http://127.0.0.1:31009` and `http://localhost:31009` (the default
-  Anytype local API). If you point the extension at a different address, it requests
-  access to that origin at the time you save it.
+- Host access to `http://127.0.0.1/*` and `http://localhost/*` (loopback only). The
+  Anytype local API listens on a loopback address (port 31009 by default). Loopback host
+  access is required so the browser treats the API call as a trusted local request:
+  Anytype's API rejects requests that arrive with a browser-extension origin, and a
+  narrower, port-scoped permission does not get that trusted treatment.
 
 ## Requirements
 

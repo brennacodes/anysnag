@@ -21,10 +21,6 @@
   },
   "permissions": ["storage", "activeTab"],
   "host_permissions": [
-    "http://127.0.0.1:31009/*",
-    "http://localhost:31009/*"
-  ],
-  "optional_host_permissions": [
     "http://127.0.0.1/*",
     "http://localhost/*"
   ],

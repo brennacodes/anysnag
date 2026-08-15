@@ -5,10 +5,12 @@ import {
   DEFAULT_BASE_URL,
   MAX_EXTRA_PROPERTIES,
   buildBody,
+  buildCapture,
   buildExtraEntry,
   buildObjectPayload,
   buildTagEntry,
   classifyStatus,
+  extractErrorDetail,
   extractPageItems,
   findExtraProperties,
   findTagProperty,
@@ -55,14 +57,37 @@ test("findExtraProperties excludes the tag property and skipped formats", () => 
   const type = {
     properties: [
       tag,
-      { id: "text", format: "text", name: "Notes" },
-      { id: "obj", format: "object", name: "Linked" },
-      { id: "file", format: "files", name: "Attachment" },
-      { id: "url", format: "url", name: "Source" }
+      { id: "text", key: "notes", format: "text", name: "Notes" },
+      { id: "obj", key: "assignee", format: "objects", name: "Assignee" },
+      { id: "file", key: "attachment", format: "files", name: "Attachment" },
+      { id: "url", key: "url", format: "url", name: "Source" }
     ]
   };
   const extras = findExtraProperties(type, tag).map((p) => p.id);
   assert.deepEqual(extras, ["text", "url"]);
+});
+
+test("findExtraProperties excludes read-only system property keys", () => {
+  const type = {
+    properties: [
+      { id: "created", key: "created_date", format: "date", name: "Creation date" },
+      { id: "modified", key: "last_modified_date", format: "date", name: "Last modified" },
+      { id: "due", key: "due_date", format: "date", name: "Due date" }
+    ]
+  };
+  const extras = findExtraProperties(type, null).map((p) => p.id);
+  assert.deepEqual(extras, ["due"]);
+});
+
+test("findExtraProperties excludes the bookmark source relation", () => {
+  const type = {
+    properties: [
+      { id: "src", key: "source", format: "url", name: "Source" },
+      { id: "note", key: "note", format: "text", name: "Note" }
+    ]
+  };
+  const extras = findExtraProperties(type, null).map((p) => p.id);
+  assert.deepEqual(extras, ["note"]);
 });
 
 test("findExtraProperties caps the result at MAX_EXTRA_PROPERTIES", () => {
@@ -90,6 +115,33 @@ test("buildBody returns an empty string when the URL is not included", () => {
 
 test("buildBody returns an empty string when there is no URL", () => {
   assert.equal(buildBody({ includeUrl: true, title: "x", url: undefined }), "");
+});
+
+// ---------- buildCapture ----------
+
+test("buildCapture puts the URL in source for bookmark types", () => {
+  assert.deepEqual(
+    buildCapture({ typeKey: "bookmark", title: "Ex", url: "https://ex.com", includeUrl: true }),
+    { body: "", source: "https://ex.com" }
+  );
+});
+
+test("buildCapture puts a markdown link in the body for non-bookmark types", () => {
+  assert.deepEqual(
+    buildCapture({ typeKey: "page", title: "Ex", url: "https://ex.com", includeUrl: true }),
+    { body: "[Ex](https://ex.com)", source: null }
+  );
+});
+
+test("buildCapture returns empty body and source when the URL is excluded", () => {
+  assert.deepEqual(
+    buildCapture({ typeKey: "bookmark", title: "Ex", url: "https://ex.com", includeUrl: false }),
+    { body: "", source: null }
+  );
+  assert.deepEqual(
+    buildCapture({ typeKey: "page", title: "Ex", url: undefined, includeUrl: true }),
+    { body: "", source: null }
+  );
 });
 
 // ---------- buildTagEntry ----------
@@ -191,6 +243,17 @@ test("buildObjectPayload includes body and properties when present", () => {
   );
 });
 
+test("buildObjectPayload includes source when present and omits it when empty", () => {
+  assert.deepEqual(
+    buildObjectPayload({ name: "n", typeKey: "bookmark", source: "https://ex.com" }),
+    { name: "n", type_key: "bookmark", source: "https://ex.com" }
+  );
+  assert.deepEqual(buildObjectPayload({ name: "n", typeKey: "t", source: null }), {
+    name: "n",
+    type_key: "t"
+  });
+});
+
 // ---------- classifyStatus ----------
 
 test("classifyStatus returns null for 2xx", () => {
@@ -212,6 +275,38 @@ test("classifyStatus uses the provided detail for 400, with a fallback", () => {
     message: "Missing name"
   });
   assert.equal(classifyStatus(400).message, "The request was rejected as invalid.");
+});
+
+test("classifyStatus maps 403 to forbidden and surfaces the API detail", () => {
+  assert.deepEqual(classifyStatus(403, "request origin is not allowed"), {
+    kind: "forbidden",
+    message: "request origin is not allowed"
+  });
+  assert.equal(classifyStatus(403).kind, "forbidden");
+  assert.equal(classifyStatus(403).message, "Anytype refused the request.");
+});
+
+test("classifyStatus surfaces detail for otherwise-unknown statuses", () => {
+  assert.equal(classifyStatus(418, "I am a teapot").message, "I am a teapot");
+});
+
+// ---------- extractErrorDetail ----------
+
+test("extractErrorDetail reads the top-level message", () => {
+  assert.equal(
+    extractErrorDetail({ object: "error", status: 403, code: "forbidden", message: "request origin is not allowed" }),
+    "request origin is not allowed"
+  );
+});
+
+test("extractErrorDetail falls back to a nested error.message", () => {
+  assert.equal(extractErrorDetail({ error: { message: "boom" } }), "boom");
+});
+
+test("extractErrorDetail returns null when nothing usable is present", () => {
+  assert.equal(extractErrorDetail(null), null);
+  assert.equal(extractErrorDetail({}), null);
+  assert.equal(extractErrorDetail({ code: "forbidden" }), null);
 });
 
 test("classifyStatus reports other non-OK statuses as unknown", () => {

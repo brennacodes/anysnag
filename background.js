@@ -4,6 +4,7 @@ import {
   PAGE_LIMIT,
   buildObjectPayload,
   classifyStatus,
+  extractErrorDetail,
   extractPageItems,
   parseOrigin
 } from "./lib.js";
@@ -33,7 +34,7 @@ async function getApiKey() {
 class AnytypeApiError extends Error {
   constructor(kind, status, message) {
     super(message);
-    this.kind = kind; // "auth" | "network" | "rate_limit" | "bad_request" | "server" | "unknown"
+    this.kind = kind; // "auth" | "network" | "rate_limit" | "bad_request" | "forbidden" | "server" | "unknown"
     this.status = status || null;
   }
 }
@@ -71,14 +72,9 @@ async function anytypeFetch(path, options = {}) {
   }
 
   let detail = null;
-  if (response.status === 400) {
+  if (!response.ok) {
     try {
-      const body = await response.json();
-      if (body && body.error && body.error.message) {
-        detail = body.error.message;
-      } else if (body && body.message) {
-        detail = body.message;
-      }
+      detail = extractErrorDetail(await response.json());
     } catch (_) {
       // response body wasn't JSON; classifyStatus supplies a default message
     }
@@ -171,8 +167,8 @@ async function syncMetadata() {
 
 // ---------- create object ----------
 
-async function createObject({ spaceId, typeKey, name, body, properties }) {
-  const payload = buildObjectPayload({ name, typeKey, body, properties });
+async function createObject({ spaceId, typeKey, name, body, source, properties }) {
+  const payload = buildObjectPayload({ name, typeKey, body, source, properties });
 
   const created = await anytypeFetch(`/v1/spaces/${spaceId}/objects`, {
     method: "POST",
@@ -189,9 +185,20 @@ async function setBaseUrl(newBaseUrl) {
     return { ok: false, message: "That doesn't look like a valid URL." };
   }
 
-  const granted = await chrome.permissions.request({ origins: [origin] });
-  if (!granted) {
-    return { ok: false, message: "Permission to access that address was not granted." };
+  const alreadyGranted = await chrome.permissions.contains({ origins: [origin] });
+  if (!alreadyGranted) {
+    let granted = false;
+    try {
+      granted = await chrome.permissions.request({ origins: [origin] });
+    } catch (_) {
+      return {
+        ok: false,
+        message: "The extension can only reach local Anytype addresses (127.0.0.1 or localhost)."
+      };
+    }
+    if (!granted) {
+      return { ok: false, message: "Permission to access that address was not granted." };
+    }
   }
 
   await storageSet({ anytypeBaseUrl: newBaseUrl });

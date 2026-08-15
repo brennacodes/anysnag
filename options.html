@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Anytype Quick Capture - Options</title>
+  <link rel="stylesheet" href="options.css" />
+</head>
+<body>
+  <h1>Anytype Quick Capture - Setup</h1>
+
+  <ol>
+    <li>Open Anytype Desktop.</li>
+    <li>Go to <strong>Settings → API Keys → Create new</strong>.</li>
+    <li>Copy the generated key and paste it below.</li>
+  </ol>
+
+  <form id="settingsForm">
+    <label for="apiKeyInput">API key</label>
+    <div class="key-row">
+      <input id="apiKeyInput" type="password" autocomplete="off" />
+      <button id="toggleKeyBtn" type="button">Show</button>
+    </div>
+
+    <label for="baseUrlInput">Anytype API base URL</label>
+    <input id="baseUrlInput" type="text" placeholder="http://127.0.0.1:31009" />
+    <p class="hint">Only change this if you've configured Anytype to use a different port.</p>
+
+    <div class="button-row">
+      <button id="saveBtn" type="submit">Save</button>
+      <button id="syncBtn" type="button">Sync Now</button>
+    </div>
+  </form>
+
+  <div id="statusBox" class="status"></div>
+
+  <script src="options.js" type="module"></script>
+</body>
+</html>

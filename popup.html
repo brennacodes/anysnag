@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Anytype Quick Capture</title>
+  <link rel="stylesheet" href="popup.css" />
+</head>
+<body>
+  <header>
+    <h1>Quick Capture</h1>
+    <button id="refreshBtn" title="Refresh spaces, types, and tags" type="button">&#8635;</button>
+  </header>
+
+  <div id="notSyncedState" class="hidden">
+    <p>No Anytype data loaded yet.</p>
+    <button id="openOptionsBtn" type="button">Open Options to set up</button>
+  </div>
+
+  <form id="captureForm" class="hidden">
+    <label for="spaceSelect">Space</label>
+    <select id="spaceSelect" required></select>
+
+    <label for="typeSelect">Type</label>
+    <select id="typeSelect" required></select>
+
+    <div id="tagField"></div>
+
+    <label for="titleInput">Title</label>
+    <input id="titleInput" type="text" required />
+
+    <label class="checkbox-row">
+      <input id="includeUrlCheckbox" type="checkbox" checked />
+      Include page URL
+    </label>
+
+    <div id="propertyFields"></div>
+
+    <div id="errorBox" class="error hidden"></div>
+    <div id="successBox" class="success hidden"></div>
+
+    <button id="submitBtn" type="submit">Create in Anytype</button>
+  </form>
+
+  <script src="popup.js" type="module"></script>
+</body>
+</html>

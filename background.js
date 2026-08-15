@@ -3,10 +3,15 @@ import {
   DEFAULT_BASE_URL,
   PAGE_LIMIT,
   buildObjectPayload,
+  buildObjectsEntry,
   classifyStatus,
+  createdObjectId,
   extractErrorDetail,
   extractPageItems,
-  parseOrigin
+  mergeObjectLinks,
+  parseOrigin,
+  shouldStopObjectSearch,
+  summarizeObjects
 } from "./lib.js";
 
 // ---------- storage helpers ----------
@@ -123,6 +128,7 @@ async function syncMetadata() {
       id: t.id,
       key: t.key,
       name: t.name,
+      plural_name: t.plural_name,
       properties: (t.properties || []).map((p) => ({
         id: p.id,
         key: p.key,
@@ -167,14 +173,87 @@ async function syncMetadata() {
 
 // ---------- create object ----------
 
-async function createObject({ spaceId, typeKey, name, body, source, properties }) {
-  const payload = buildObjectPayload({ name, typeKey, body, source, properties });
+// Finds objects of a given type within a space to populate the object-relation pickers.
+// The API only offers a global search, so results are paginated and filtered to the
+// requested space until enough are found or the scan limit is reached.
+async function searchObjects({ spaceId, typeKey, limit = PAGE_LIMIT }) {
+  const items = [];
+  let offset = 0;
+  let scanned = 0;
+  while (true) {
+    const page = await anytypeFetch(`/v1/search?offset=${offset}&limit=${PAGE_LIMIT}`, {
+      method: "POST",
+      body: { query: "", types: [typeKey] }
+    });
+    const pageItems = extractPageItems(page, "data");
+    items.push(...pageItems);
+    scanned += pageItems.length;
+    const inSpace = summarizeObjects(items, spaceId);
+    if (
+      shouldStopObjectSearch({
+        pageCount: pageItems.length,
+        inSpaceCount: inSpace.length,
+        scanned,
+        limit
+      })
+    ) {
+      return inSpace.slice(0, limit);
+    }
+    offset += PAGE_LIMIT;
+  }
+}
 
-  const created = await anytypeFetch(`/v1/spaces/${spaceId}/objects`, {
-    method: "POST",
-    body: payload
+// Resolves the object-relation links into property entries, creating any newly named
+// objects first so they can be linked in the same submit. Returns the entries along with
+// the count of objects created, so the caller can explain partial failures.
+async function resolveObjectLinks(spaceId, links) {
+  const entries = [];
+  let createdCount = 0;
+  for (const link of links || []) {
+    const createdIds = [];
+    const newName = (link.newName || "").trim();
+    if (newName) {
+      const created = await anytypeFetch(`/v1/spaces/${spaceId}/objects`, {
+        method: "POST",
+        body: buildObjectPayload({ name: newName, typeKey: link.linkedTypeKey })
+      });
+      const id = createdObjectId(created);
+      if (id) {
+        createdIds.push(id);
+        createdCount += 1;
+      }
+    }
+    const ids = mergeObjectLinks(link.existingIds, createdIds);
+    const entry = buildObjectsEntry(link.propertyKey, ids);
+    if (entry) entries.push(entry);
+  }
+  return { entries, createdCount };
+}
+
+async function createObject({ spaceId, typeKey, name, body, source, properties, links }) {
+  const { entries, createdCount } = await resolveObjectLinks(spaceId, links);
+  const allProperties = [...(properties || []), ...entries];
+  const payload = buildObjectPayload({
+    name,
+    typeKey,
+    body,
+    source,
+    properties: allProperties
   });
-  return created;
+
+  try {
+    return await anytypeFetch(`/v1/spaces/${spaceId}/objects`, {
+      method: "POST",
+      body: payload
+    });
+  } catch (err) {
+    // New linked objects are created before the main object, so a later failure leaves
+    // them behind. Make that explicit rather than silently orphaning them.
+    if (createdCount > 0 && err instanceof AnytypeApiError) {
+      err.message = `${err.message} (${createdCount} new linked object(s) were already created and remain in Anytype.)`;
+    }
+    throw err;
+  }
 }
 
 // ---------- permission handling for custom base URL ----------
@@ -223,6 +302,11 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
         }
         case "CREATE_OBJECT": {
           const data = await createObject(message);
+          sendResponse({ ok: true, data });
+          break;
+        }
+        case "SEARCH_OBJECTS": {
+          const data = await searchObjects(message);
           sendResponse({ ok: true, data });
           break;
         }

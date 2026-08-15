@@ -93,6 +93,16 @@ input[type="date"] {
   padding: 2px 8px;
 }
 
+.object-relation {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.object-relation .object-new {
+  margin-top: 4px;
+}
+
 #submitBtn {
   margin-top: 14px;
   padding: 8px;

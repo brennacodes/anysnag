@@ -8,14 +8,21 @@ import {
   buildCapture,
   buildExtraEntry,
   buildObjectPayload,
+  buildObjectsEntry,
   buildTagEntry,
   classifyStatus,
+  createdObjectId,
   extractErrorDetail,
   extractPageItems,
   findExtraProperties,
+  findObjectRelations,
   findTagProperty,
+  matchLinkedType,
+  mergeObjectLinks,
   parseOrigin,
-  summarizeMetadata
+  shouldStopObjectSearch,
+  summarizeMetadata,
+  summarizeObjects
 } from "../lib.js";
 
 // ---------- findTagProperty ----------
@@ -98,6 +105,66 @@ test("findExtraProperties caps the result at MAX_EXTRA_PROPERTIES", () => {
   }));
   const extras = findExtraProperties({ properties }, null);
   assert.equal(extras.length, MAX_EXTRA_PROPERTIES);
+});
+
+// ---------- findObjectRelations ----------
+
+test("findObjectRelations returns object-format relations excluding system keys", () => {
+  const type = {
+    properties: [
+      { id: "cat", key: "category", format: "objects", name: "Category" },
+      { id: "assignee", key: "assignee", format: "objects", name: "Assignee" },
+      { id: "backlinks", key: "backlinks", format: "objects", name: "Backlinks" },
+      { id: "notes", key: "notes", format: "text", name: "Notes" }
+    ]
+  };
+  const relations = findObjectRelations(type).map((p) => p.key);
+  assert.deepEqual(relations, ["category", "assignee"]);
+});
+
+test("findObjectRelations tolerates a missing properties array", () => {
+  assert.deepEqual(findObjectRelations({}), []);
+});
+
+// ---------- matchLinkedType ----------
+
+test("matchLinkedType matches a type by name, case-insensitively", () => {
+  const types = [
+    { id: "t1", key: "page", name: "Page" },
+    { id: "t2", key: "category-key", name: "Category" }
+  ];
+  assert.equal(matchLinkedType({ name: "category" }, types).key, "category-key");
+});
+
+test("matchLinkedType matches a type by plural name", () => {
+  const types = [{ id: "t1", key: "cat", name: "Category", plural_name: "Categories" }];
+  assert.equal(matchLinkedType({ name: "Categories" }, types).key, "cat");
+});
+
+test("matchLinkedType returns null when nothing matches or the name is empty", () => {
+  const types = [{ id: "t1", key: "page", name: "Page" }];
+  assert.equal(matchLinkedType({ name: "Category" }, types), null);
+  assert.equal(matchLinkedType({ name: "" }, types), null);
+});
+
+// ---------- buildObjectsEntry ----------
+
+test("buildObjectsEntry builds an objects entry and skips empty id lists", () => {
+  assert.deepEqual(buildObjectsEntry("category", ["a", "b"]), {
+    key: "category",
+    objects: ["a", "b"]
+  });
+  assert.equal(buildObjectsEntry("category", []), null);
+  assert.equal(buildObjectsEntry("category", null), null);
+});
+
+// ---------- mergeObjectLinks ----------
+
+test("mergeObjectLinks de-duplicates while preserving order", () => {
+  assert.deepEqual(mergeObjectLinks(["a", "b"], ["b", "c"]), ["a", "b", "c"]);
+  assert.deepEqual(mergeObjectLinks([], ["x"]), ["x"]);
+  assert.deepEqual(mergeObjectLinks(["a"], []), ["a"]);
+  assert.deepEqual(mergeObjectLinks(null, null), []);
 });
 
 // ---------- buildBody ----------
@@ -332,6 +399,67 @@ test("extractPageItems reads a custom result key", () => {
 test("extractPageItems returns an empty array when nothing matches", () => {
   assert.deepEqual(extractPageItems({}), []);
   assert.deepEqual(extractPageItems(null), []);
+});
+
+// ---------- createdObjectId ----------
+
+test("createdObjectId reads the nested object id, then the top-level id", () => {
+  assert.equal(createdObjectId({ object: { id: "a" } }), "a");
+  assert.equal(createdObjectId({ id: "b" }), "b");
+});
+
+test("createdObjectId returns null when no id is present", () => {
+  assert.equal(createdObjectId(null), null);
+  assert.equal(createdObjectId({}), null);
+  assert.equal(createdObjectId({ object: {} }), null);
+});
+
+// ---------- summarizeObjects ----------
+
+test("summarizeObjects keeps only in-space objects, projected to id and name", () => {
+  const items = [
+    { id: "1", name: "Work", space_id: "s1" },
+    { id: "2", name: "Other", space_id: "s2" },
+    { id: "3", name: "Research", space_id: "s1" }
+  ];
+  assert.deepEqual(summarizeObjects(items, "s1"), [
+    { id: "1", name: "Work" },
+    { id: "3", name: "Research" }
+  ]);
+});
+
+test("summarizeObjects tolerates a missing list", () => {
+  assert.deepEqual(summarizeObjects(null, "s1"), []);
+});
+
+// ---------- shouldStopObjectSearch ----------
+
+test("shouldStopObjectSearch stops on a short (final) page", () => {
+  assert.equal(
+    shouldStopObjectSearch({ pageCount: 40, inSpaceCount: 0, scanned: 40, limit: 100 }),
+    true
+  );
+});
+
+test("shouldStopObjectSearch stops once enough in-space matches are collected", () => {
+  assert.equal(
+    shouldStopObjectSearch({ pageCount: 100, inSpaceCount: 100, scanned: 100, limit: 100 }),
+    true
+  );
+});
+
+test("shouldStopObjectSearch stops at the scan limit", () => {
+  assert.equal(
+    shouldStopObjectSearch({ pageCount: 100, inSpaceCount: 3, scanned: 1000, limit: 100 }),
+    true
+  );
+});
+
+test("shouldStopObjectSearch continues on a full page with room left to scan", () => {
+  assert.equal(
+    shouldStopObjectSearch({ pageCount: 100, inSpaceCount: 5, scanned: 100, limit: 100 }),
+    false
+  );
 });
 
 // ---------- parseOrigin ----------

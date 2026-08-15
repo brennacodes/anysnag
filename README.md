@@ -40,6 +40,21 @@ The popup renders from this cached metadata, so it opens instantly. Use **Sync N
 the options page (or the refresh button in the popup) whenever you add spaces, types, or
 tags in Anytype and want the extension to see them.
 
+### Linked objects (categories)
+
+When you add one of your types as a relation on another type (for example a "Category"
+type added to your other types), the popup shows a picker for that relation. You can
+select existing linked objects or type a name to create a new one, which is created and
+linked as part of the same capture. Because the API does not expose a relation's target
+type, the extension resolves it by matching the relation's name to a type's name, which
+is how Anytype names a type that has been added as a relation. Candidate objects are
+searched fresh each time the popup opens, so newly created ones appear right away.
+
+A newly named linked object is created before the main object. The API has no
+transaction, so if the main object then fails to create, the new linked object has
+already been saved in Anytype and remains there; the error message notes when this
+happens.
+
 ### Permissions
 
 - `storage`: caches your settings and the synced metadata.

@@ -3,11 +3,16 @@ import {
   buildExtraEntry,
   buildTagEntry,
   findExtraProperties,
-  findTagProperty
+  findObjectRelations,
+  findTagProperty,
+  matchLinkedType
 } from "./lib.js";
 
 let metadata = null;
 let activeTab = null;
+// Incremented on every object-relation render so late candidate searches from a previous
+// render can detect that they are stale and skip populating the UI.
+let objectRenderToken = 0;
 
 const els = {
   notSyncedState: document.getElementById("notSyncedState"),
@@ -15,6 +20,7 @@ const els = {
   spaceSelect: document.getElementById("spaceSelect"),
   typeSelect: document.getElementById("typeSelect"),
   tagField: document.getElementById("tagField"),
+  objectRelationFields: document.getElementById("objectRelationFields"),
   titleInput: document.getElementById("titleInput"),
   includeUrlCheckbox: document.getElementById("includeUrlCheckbox"),
   propertyFields: document.getElementById("propertyFields"),
@@ -158,10 +164,86 @@ function renderPropertyFields(type) {
   }
 }
 
+// ---------- object-relation (category-style) fields ----------
+
+async function loadObjectCandidates(spaceId, typeKey, container, token) {
+  const response = await sendMessage({ type: "SEARCH_OBJECTS", spaceId, typeKey });
+  if (token !== objectRenderToken || !container.isConnected) return;
+  container.innerHTML = "";
+
+  if (!response.ok) {
+    const hint = document.createElement("p");
+    hint.className = "field-hint";
+    hint.textContent = "Couldn't load existing objects.";
+    container.appendChild(hint);
+    return;
+  }
+
+  const objects = response.data || [];
+  if (objects.length === 0) {
+    const hint = document.createElement("p");
+    hint.className = "field-hint";
+    hint.textContent = "None yet. Type a name below to create one.";
+    container.appendChild(hint);
+    return;
+  }
+
+  for (const obj of objects) {
+    const wrapper = document.createElement("label");
+    wrapper.className = "tag-option";
+    const input = document.createElement("input");
+    input.type = "checkbox";
+    input.value = obj.id;
+    wrapper.appendChild(input);
+    wrapper.appendChild(document.createTextNode(obj.name || "Untitled"));
+    container.appendChild(wrapper);
+  }
+}
+
+function renderObjectRelationFields(type) {
+  els.objectRelationFields.innerHTML = "";
+  const token = ++objectRenderToken;
+  const spaceId = els.spaceSelect.value;
+  const types = metadata.typesBySpace[spaceId] || [];
+
+  for (const relation of findObjectRelations(type)) {
+    const linkedType = matchLinkedType(relation, types);
+    if (!linkedType) continue;
+
+    const section = document.createElement("div");
+    section.className = "object-relation";
+    section.dataset.propertyKey = relation.key;
+    section.dataset.linkedTypeKey = linkedType.key;
+
+    const label = document.createElement("label");
+    label.textContent = relation.name;
+    section.appendChild(label);
+
+    const options = document.createElement("div");
+    options.className = "tag-options object-options";
+    const loading = document.createElement("p");
+    loading.className = "field-hint";
+    loading.textContent = "Loading...";
+    options.appendChild(loading);
+    section.appendChild(options);
+
+    const newInput = document.createElement("input");
+    newInput.type = "text";
+    newInput.className = "object-new";
+    newInput.placeholder = `New ${linkedType.name}`;
+    section.appendChild(newInput);
+
+    els.objectRelationFields.appendChild(section);
+
+    loadObjectCandidates(spaceId, linkedType.key, options, token);
+  }
+}
+
 function renderForTypeChange() {
   const type = currentType();
   if (!type) return;
   renderTagField(type);
+  renderObjectRelationFields(type);
   renderPropertyFields(type);
 }
 
@@ -220,6 +302,26 @@ function collectExtraPropertyEntries() {
     if (entry) entries.push(entry);
   }
   return entries;
+}
+
+function collectObjectLinks() {
+  const links = [];
+  const sections = els.objectRelationFields.querySelectorAll(".object-relation");
+  for (const section of sections) {
+    const existingIds = Array.from(
+      section.querySelectorAll(".object-options input:checked")
+    ).map((i) => i.value);
+    const newInput = section.querySelector(".object-new");
+    const newName = newInput ? newInput.value.trim() : "";
+    if (existingIds.length === 0 && !newName) continue;
+    links.push({
+      propertyKey: section.dataset.propertyKey,
+      linkedTypeKey: section.dataset.linkedTypeKey,
+      existingIds,
+      newName
+    });
+  }
+  return links;
 }
 
 // ---------- init ----------
@@ -320,7 +422,8 @@ els.captureForm.addEventListener("submit", async (event) => {
     name: els.titleInput.value,
     body,
     source,
-    properties
+    properties,
+    links: collectObjectLinks()
   });
 
   els.submitBtn.disabled = false;

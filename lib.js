@@ -6,6 +6,9 @@ export const ANYTYPE_VERSION = "2025-11-08";
 export const DEFAULT_BASE_URL = "http://127.0.0.1:31009";
 export const PAGE_LIMIT = 100;
 export const MAX_EXTRA_PROPERTIES = 4;
+// Upper bound on rows scanned across all spaces while searching for object-relation
+// candidates, so a large vault cannot make the picker page forever.
+export const OBJECT_SEARCH_SCAN_LIMIT = 1000;
 // Relation and file formats are not editable through this simple form. The API reports
 // these formats in their plural form ("objects", "files").
 export const SKIPPED_FORMATS = new Set(["objects", "files"]);
@@ -43,6 +46,31 @@ export function findExtraProperties(type, tagProperty) {
     .filter((p) => !SKIPPED_FORMATS.has(p.format))
     .filter((p) => !SKIPPED_PROPERTY_KEYS.has(p.key))
     .slice(0, MAX_EXTRA_PROPERTIES);
+}
+
+// ---------- object-relation (category-style) identification ----------
+
+// Relations that link to other objects (format "objects"), excluding the read-only
+// system relations. These are candidates for the pick-or-create picker.
+export function findObjectRelations(type) {
+  return (type.properties || []).filter(
+    (p) => p.format === "objects" && !SKIPPED_PROPERTY_KEYS.has(p.key)
+  );
+}
+
+// The API does not expose a relation's target type, but a type added as a relation takes
+// the type's name. Resolve the linked type by matching the relation name to a type's name
+// or plural name (case-insensitive). Returns the matching type or null.
+export function matchLinkedType(relation, types) {
+  const name = (relation.name || "").trim().toLowerCase();
+  if (!name) return null;
+  return (
+    (types || []).find((t) => {
+      const singular = (t.name || "").trim().toLowerCase();
+      const plural = (t.plural_name || "").trim().toLowerCase();
+      return name === singular || name === plural;
+    }) || null
+  );
 }
 
 // ---------- payload assembly ----------
@@ -92,6 +120,25 @@ export function buildExtraEntry({ key, format }, rawValue) {
   // text and unrecognized formats fall back to a text control
   if (!rawValue) return null;
   return { key, text: rawValue };
+}
+
+export function buildObjectsEntry(key, ids) {
+  if (!ids || ids.length === 0) return null;
+  return { key, objects: ids };
+}
+
+// Combines already-linked object ids with newly created ones, removing duplicates and
+// preserving order (existing first).
+export function mergeObjectLinks(existingIds, createdIds) {
+  const seen = new Set();
+  const result = [];
+  for (const id of [...(existingIds || []), ...(createdIds || [])]) {
+    if (id && !seen.has(id)) {
+      seen.add(id);
+      result.push(id);
+    }
+  }
+  return result;
 }
 
 export function buildObjectPayload({ name, typeKey, body, source, properties }) {
@@ -158,6 +205,31 @@ export function extractPageItems(page, resultKey = "data") {
   if (Array.isArray(page)) return page;
   if (!page) return [];
   return page[resultKey] || page.data || [];
+}
+
+// The create-object response nests the new object under `object`, though some responses
+// return it at the top level. Returns the id, or null when neither is present.
+export function createdObjectId(created) {
+  if (created && created.object && created.object.id) return created.object.id;
+  if (created && created.id) return created.id;
+  return null;
+}
+
+// Reduces raw search results to the objects in a given space, projected to { id, name }.
+export function summarizeObjects(items, spaceId) {
+  return (items || [])
+    .filter((o) => o.space_id === spaceId)
+    .map((o) => ({ id: o.id, name: o.name }));
+}
+
+// Decides when the paginated object search can stop: the last page was short (results
+// exhausted), enough in-space matches were collected, or the scan limit was reached.
+export function shouldStopObjectSearch({ pageCount, inSpaceCount, scanned, limit }) {
+  return (
+    pageCount < PAGE_LIMIT ||
+    inSpaceCount >= limit ||
+    scanned >= OBJECT_SEARCH_SCAN_LIMIT
+  );
 }
 
 export function parseOrigin(baseUrl) {

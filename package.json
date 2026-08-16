@@ -1,12 +1,12 @@
 {
-  "name": "anytype-quick-capture",
+  "name": "anysnag",
   "version": "1.0.0",
-  "description": "Chrome extension that creates an Anytype object from the current web page in one click.",
+  "description": "Chrome extension that snags the current web page into Anytype as an object.",
   "private": true,
   "type": "module",
   "scripts": {
     "test": "node --test",
-    "package": "rm -f anytype-quick-capture.zip && zip -r anytype-quick-capture.zip manifest.json background.js lib.js popup.html popup.js popup.css options.html options.js options.css icons"
+    "package": "rm -f anysnag.zip && zip -r anysnag.zip manifest.json background.js lib.js popup.html popup.js popup.css options.html options.js options.css icons"
   },
   "license": "MIT"
 }

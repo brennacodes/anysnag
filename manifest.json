@@ -1,6 +1,6 @@
 {
   "manifest_version": 3,
-  "name": "Anytype Quick Capture",
+  "name": "Anysnag",
   "version": "1.0.0",
   "description": "Create an Anytype object from any web page in one click.",
   "action": {

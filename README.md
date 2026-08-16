@@ -1,8 +1,10 @@
-# Anytype Quick Capture
+# Anysnag
 
-A Chrome extension (Manifest V3) that creates an [Anytype](https://anytype.io) object
-from the web page you are currently viewing, in one click. Open the popup, pick a space
-and type, optionally add tags and a few properties, and the current page's title (and
+Snag any page into [Anytype](https://anytype.io).
+
+Anysnag is a Chrome extension (Manifest V3) that creates an Anytype object from the web
+page you are currently viewing, in one click. Open the popup, pick a space and type,
+optionally add tags, categories, and a few properties, and the current page's title (and
 optionally its URL) is saved into Anytype.
 
 ## What it does
@@ -102,8 +104,8 @@ To produce a zip you can share or upload:
 npm run package
 ```
 
-This writes `anytype-quick-capture.zip` containing the extension files. The zip is not
-checked into the repository.
+This writes `anysnag.zip` containing the extension files. The zip is not checked into the
+repository.
 
 ## Development
 

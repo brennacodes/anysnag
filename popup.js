@@ -86,19 +86,14 @@ function renderTagField(type) {
   const tagProperty = findTagProperty(type);
   if (!tagProperty) return;
 
+  const tags = metadata.tagsByProperty[tagProperty.id] || [];
+  // Nothing to pick from, so skip the field entirely rather than showing an empty
+  // heading. Selectable tags are defined in Anytype.
+  if (tags.length === 0) return;
+
   const label = document.createElement("label");
   label.textContent = tagProperty.name;
   els.tagField.appendChild(label);
-
-  const tags = metadata.tagsByProperty[tagProperty.id] || [];
-
-  if (tags.length === 0) {
-    const hint = document.createElement("p");
-    hint.className = "field-hint";
-    hint.textContent = "No options defined for this property in Anytype yet.";
-    els.tagField.appendChild(hint);
-    return;
-  }
 
   const container = document.createElement("div");
   container.className = "tag-options";
@@ -397,17 +392,18 @@ els.captureForm.addEventListener("submit", async (event) => {
     return;
   }
 
-  const properties = [];
-  const tagEntry = collectTagPropertyEntry();
-  if (tagEntry) properties.push(tagEntry);
-  properties.push(...collectExtraPropertyEntries());
-
-  const { body, source } = buildCapture({
+  const { body, sourceEntry } = buildCapture({
     typeKey: type.key,
     includeUrl: els.includeUrlCheckbox.checked,
     title: els.titleInput.value,
     url: activeTab && activeTab.url
   });
+
+  const properties = [];
+  if (sourceEntry) properties.push(sourceEntry);
+  const tagEntry = collectTagPropertyEntry();
+  if (tagEntry) properties.push(tagEntry);
+  properties.push(...collectExtraPropertyEntries());
 
   els.submitBtn.disabled = true;
   els.submitBtn.textContent = "Creating...";
@@ -421,7 +417,6 @@ els.captureForm.addEventListener("submit", async (event) => {
     typeKey: type.key,
     name: els.titleInput.value,
     body,
-    source,
     properties,
     links: collectObjectLinks()
   });

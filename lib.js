@@ -23,8 +23,8 @@ export const SKIPPED_PROPERTY_KEYS = new Set([
   "last_modified_by",
   "backlinks",
   "links",
-  // The bookmark URL is captured through the dedicated top-level `source` field, so its
-  // relation should not also appear as a manual field.
+  // The bookmark URL is filled into the `source` property automatically, so it should
+  // not also appear as a manual field.
   "source"
 ]);
 
@@ -58,14 +58,17 @@ export function findObjectRelations(type) {
   );
 }
 
-// The API does not expose a relation's target type, but a type added as a relation takes
-// the type's name. Resolve the linked type by matching the relation name to a type's name
-// or plural name (case-insensitive). Returns the matching type or null.
+// The API does not expose a relation's target type, but a type added as a relation is
+// given the type's own key (for example the "category" relation and the Category type
+// both use the key "category"). Resolve the linked type by key, falling back to a
+// case-insensitive name or plural-name match. Returns the matching type or null.
 export function matchLinkedType(relation, types) {
+  const key = relation.key;
   const name = (relation.name || "").trim().toLowerCase();
-  if (!name) return null;
   return (
     (types || []).find((t) => {
+      if (key && t.key === key) return true;
+      if (!name) return false;
       const singular = (t.name || "").trim().toLowerCase();
       const plural = (t.plural_name || "").trim().toLowerCase();
       return name === singular || name === plural;
@@ -80,13 +83,15 @@ export function buildBody({ includeUrl, title, url }) {
   return `[${title}](${url})`;
 }
 
-// Decides where the captured page URL goes. Bookmark objects use the dedicated `source`
-// field (which drives the bookmark preview); every other type gets a markdown link in
-// the body.
+// Decides where the captured page URL goes. Bookmark objects store the URL in their
+// dedicated `source` property (which drives the bookmark preview), returned as a property
+// entry to add to the create payload; every other type gets a markdown link in the body.
 export function buildCapture({ typeKey, title, url, includeUrl }) {
-  if (!includeUrl || !url) return { body: "", source: null };
-  if (typeKey === "bookmark") return { body: "", source: url };
-  return { body: buildBody({ includeUrl, title, url }), source: null };
+  if (!includeUrl || !url) return { body: "", sourceEntry: null };
+  if (typeKey === "bookmark") {
+    return { body: "", sourceEntry: { key: "source", url } };
+  }
+  return { body: buildBody({ includeUrl, title, url }), sourceEntry: null };
 }
 
 export function buildTagEntry({ key, format }, checkedValues) {
@@ -141,10 +146,9 @@ export function mergeObjectLinks(existingIds, createdIds) {
   return result;
 }
 
-export function buildObjectPayload({ name, typeKey, body, source, properties }) {
+export function buildObjectPayload({ name, typeKey, body, properties }) {
   const payload = { name, type_key: typeKey };
   if (body) payload.body = body;
-  if (source) payload.source = source;
   if (properties && properties.length > 0) payload.properties = properties;
   return payload;
 }

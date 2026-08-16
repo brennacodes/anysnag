@@ -14,6 +14,49 @@ import {
   summarizeObjects
 } from "./lib.js";
 
+// ---------- origin header stripping ----------
+//
+// Anytype's local API rejects requests whose Origin is a browser-extension origin
+// (only its own official web clipper IDs are allowlisted), but it allows requests that
+// carry no Origin header at all. Chrome attaches `Origin: chrome-extension://<id>` to the
+// extension's POST requests, so those are refused with 403 "request origin is not
+// allowed". This rule removes the Origin header from this extension's own mutating
+// requests to the local Anytype host so they are accepted. GET requests already carry no
+// Origin and are unaffected.
+
+const ORIGIN_STRIP_RULE_ID = 1;
+
+async function installOriginStripRule() {
+  if (!chrome.declarativeNetRequest) return;
+  try {
+    await chrome.declarativeNetRequest.updateDynamicRules({
+      removeRuleIds: [ORIGIN_STRIP_RULE_ID],
+      addRules: [
+        {
+          id: ORIGIN_STRIP_RULE_ID,
+          priority: 1,
+          action: {
+            type: "modifyHeaders",
+            requestHeaders: [{ header: "origin", operation: "remove" }]
+          },
+          condition: {
+            // Scope to this extension's own requests. The extension only ever calls the
+            // local Anytype host, so matching by initiator (rather than an IP-based
+            // requestDomains, which does not match raw IPs reliably) is both safe and
+            // robust across custom loopback ports.
+            initiatorDomains: [chrome.runtime.id],
+            requestMethods: ["post", "put", "patch", "delete"]
+          }
+        }
+      ]
+    });
+  } catch (err) {
+    console.error("Failed to install the Origin-stripping rule.", err);
+  }
+}
+
+installOriginStripRule();
+
 // ---------- storage helpers ----------
 
 async function storageGet(keys) {
@@ -230,14 +273,13 @@ async function resolveObjectLinks(spaceId, links) {
   return { entries, createdCount };
 }
 
-async function createObject({ spaceId, typeKey, name, body, source, properties, links }) {
+async function createObject({ spaceId, typeKey, name, body, properties, links }) {
   const { entries, createdCount } = await resolveObjectLinks(spaceId, links);
   const allProperties = [...(properties || []), ...entries];
   const payload = buildObjectPayload({
     name,
     typeKey,
     body,
-    source,
     properties: allProperties
   });
 

@@ -128,23 +128,26 @@ test("findObjectRelations tolerates a missing properties array", () => {
 
 // ---------- matchLinkedType ----------
 
-test("matchLinkedType matches a type by name, case-insensitively", () => {
+test("matchLinkedType matches by key even when the type name is pluralized", () => {
+  // Real Anytype shape: the relation is named "Category" but the type is "Categories";
+  // both share the key "category".
   const types = [
     { id: "t1", key: "page", name: "Page" },
-    { id: "t2", key: "category-key", name: "Category" }
+    { id: "t2", key: "category", name: "Categories", plural_name: "Categories" }
   ];
-  assert.equal(matchLinkedType({ name: "category" }, types).key, "category-key");
+  assert.equal(matchLinkedType({ key: "category", name: "Category" }, types).id, "t2");
 });
 
-test("matchLinkedType matches a type by plural name", () => {
-  const types = [{ id: "t1", key: "cat", name: "Category", plural_name: "Categories" }];
-  assert.equal(matchLinkedType({ name: "Categories" }, types).key, "cat");
+test("matchLinkedType falls back to a name or plural-name match", () => {
+  const types = [{ id: "t1", key: "cat-xyz", name: "Category", plural_name: "Categories" }];
+  assert.equal(matchLinkedType({ key: "unmatched", name: "Category" }, types).id, "t1");
+  assert.equal(matchLinkedType({ key: "unmatched", name: "Categories" }, types).id, "t1");
 });
 
-test("matchLinkedType returns null when nothing matches or the name is empty", () => {
+test("matchLinkedType returns null when nothing matches", () => {
   const types = [{ id: "t1", key: "page", name: "Page" }];
-  assert.equal(matchLinkedType({ name: "Category" }, types), null);
-  assert.equal(matchLinkedType({ name: "" }, types), null);
+  assert.equal(matchLinkedType({ key: "category", name: "Category" }, types), null);
+  assert.equal(matchLinkedType({ key: "", name: "" }, types), null);
 });
 
 // ---------- buildObjectsEntry ----------
@@ -186,28 +189,28 @@ test("buildBody returns an empty string when there is no URL", () => {
 
 // ---------- buildCapture ----------
 
-test("buildCapture puts the URL in source for bookmark types", () => {
+test("buildCapture puts the URL in a source property entry for bookmark types", () => {
   assert.deepEqual(
     buildCapture({ typeKey: "bookmark", title: "Ex", url: "https://ex.com", includeUrl: true }),
-    { body: "", source: "https://ex.com" }
+    { body: "", sourceEntry: { key: "source", url: "https://ex.com" } }
   );
 });
 
 test("buildCapture puts a markdown link in the body for non-bookmark types", () => {
   assert.deepEqual(
     buildCapture({ typeKey: "page", title: "Ex", url: "https://ex.com", includeUrl: true }),
-    { body: "[Ex](https://ex.com)", source: null }
+    { body: "[Ex](https://ex.com)", sourceEntry: null }
   );
 });
 
-test("buildCapture returns empty body and source when the URL is excluded", () => {
+test("buildCapture returns empty body and no source entry when the URL is excluded", () => {
   assert.deepEqual(
     buildCapture({ typeKey: "bookmark", title: "Ex", url: "https://ex.com", includeUrl: false }),
-    { body: "", source: null }
+    { body: "", sourceEntry: null }
   );
   assert.deepEqual(
     buildCapture({ typeKey: "page", title: "Ex", url: undefined, includeUrl: true }),
-    { body: "", source: null }
+    { body: "", sourceEntry: null }
   );
 });
 
@@ -310,15 +313,19 @@ test("buildObjectPayload includes body and properties when present", () => {
   );
 });
 
-test("buildObjectPayload includes source when present and omits it when empty", () => {
+test("buildObjectPayload carries a source property entry through properties", () => {
   assert.deepEqual(
-    buildObjectPayload({ name: "n", typeKey: "bookmark", source: "https://ex.com" }),
-    { name: "n", type_key: "bookmark", source: "https://ex.com" }
+    buildObjectPayload({
+      name: "n",
+      typeKey: "bookmark",
+      properties: [{ key: "source", url: "https://ex.com" }]
+    }),
+    {
+      name: "n",
+      type_key: "bookmark",
+      properties: [{ key: "source", url: "https://ex.com" }]
+    }
   );
-  assert.deepEqual(buildObjectPayload({ name: "n", typeKey: "t", source: null }), {
-    name: "n",
-    type_key: "t"
-  });
 });
 
 // ---------- classifyStatus ----------

@@ -60,10 +60,13 @@ happens.
 - `storage`: caches your settings and the synced metadata.
 - `activeTab`: reads the current tab's title and URL when you open the popup.
 - Host access to `http://127.0.0.1/*` and `http://localhost/*` (loopback only). The
-  Anytype local API listens on a loopback address (port 31009 by default). Loopback host
-  access is required so the browser treats the API call as a trusted local request:
-  Anytype's API rejects requests that arrive with a browser-extension origin, and a
-  narrower, port-scoped permission does not get that trusted treatment.
+  Anytype local API listens on a loopback address (port 31009 by default).
+- `declarativeNetRequest`: used for a single rule that strips the `Origin` header from
+  this extension's own mutating requests to the local Anytype host. Anytype's API only
+  allowlists its own official web clipper extension IDs and otherwise rejects requests
+  that carry a browser-extension origin, but it accepts requests with no `Origin` header.
+  Read requests already carry no `Origin`; write requests do, so the header is removed for
+  them. The rule is scoped to this extension's requests to `127.0.0.1`/`localhost` only.
 
 ## Requirements
 

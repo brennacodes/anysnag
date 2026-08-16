@@ -19,6 +19,7 @@ import {
   findTagProperty,
   matchLinkedType,
   mergeObjectLinks,
+  normalizeNewNames,
   parseOrigin,
   shouldStopObjectSearch,
   summarizeMetadata,
@@ -159,6 +160,17 @@ test("buildObjectsEntry builds an objects entry and skips empty id lists", () =>
   });
   assert.equal(buildObjectsEntry("category", []), null);
   assert.equal(buildObjectsEntry("category", null), null);
+});
+
+// ---------- normalizeNewNames ----------
+
+test("normalizeNewNames trims entries and drops blanks", () => {
+  assert.deepEqual(normalizeNewNames(["  Work ", "", "  ", "Home"]), ["Work", "Home"]);
+});
+
+test("normalizeNewNames tolerates a missing list", () => {
+  assert.deepEqual(normalizeNewNames(null), []);
+  assert.deepEqual(normalizeNewNames(undefined), []);
 });
 
 // ---------- mergeObjectLinks ----------

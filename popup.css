@@ -99,8 +99,102 @@ input[type="date"] {
   gap: 4px;
 }
 
-.object-relation .object-new {
-  margin-top: 4px;
+.ms {
+  position: relative;
+}
+
+.ms-trigger {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 6px;
+  border: 1px solid #ccc;
+  border-radius: 4px;
+  background: #fff;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.ms-trigger-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ms-caret {
+  color: #777;
+}
+
+.ms-panel {
+  position: absolute;
+  z-index: 10;
+  left: 0;
+  right: 0;
+  margin-top: 2px;
+  max-height: 200px;
+  overflow-y: auto;
+  background: #fff;
+  border: 1px solid #ccc;
+  border-radius: 4px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
+}
+
+.ms-option {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  font-weight: 400;
+  cursor: pointer;
+}
+
+.ms-option:hover {
+  background: #f5f5f5;
+}
+
+.ms-new-row {
+  cursor: default;
+}
+
+.ms-new-row:hover {
+  background: transparent;
+}
+
+.ms-new-row input {
+  flex: 1;
+  padding: 4px 6px;
+  border: 1px solid #ccc;
+  border-radius: 4px;
+  font-size: 13px;
+}
+
+.ms-remove {
+  border: none;
+  background: none;
+  color: #999;
+  cursor: pointer;
+  font-size: 16px;
+  line-height: 1;
+  padding: 0 4px;
+}
+
+.ms-add {
+  display: block;
+  width: 100%;
+  text-align: left;
+  padding: 8px;
+  border: none;
+  border-top: 1px solid #eee;
+  background: #fafafa;
+  color: #1a1a1a;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.ms-add:hover {
+  background: #f0f0f0;
 }
 
 #submitBtn {

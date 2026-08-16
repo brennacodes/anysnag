@@ -9,6 +9,7 @@ import {
   extractErrorDetail,
   extractPageItems,
   mergeObjectLinks,
+  normalizeNewNames,
   parseOrigin,
   shouldStopObjectSearch,
   summarizeObjects
@@ -254,8 +255,7 @@ async function resolveObjectLinks(spaceId, links) {
   let createdCount = 0;
   for (const link of links || []) {
     const createdIds = [];
-    const newName = (link.newName || "").trim();
-    if (newName) {
+    for (const newName of normalizeNewNames(link.newNames)) {
       const created = await anytypeFetch(`/v1/spaces/${spaceId}/objects`, {
         method: "POST",
         body: buildObjectPayload({ name: newName, typeKey: link.linkedTypeKey })

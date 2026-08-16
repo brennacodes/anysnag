@@ -132,6 +132,12 @@ export function buildObjectsEntry(key, ids) {
   return { key, objects: ids };
 }
 
+// Trims a list of typed-in names and drops the blank ones, so only real new objects are
+// created.
+export function normalizeNewNames(newNames) {
+  return (newNames || []).map((n) => (n || "").trim()).filter(Boolean);
+}
+
 // Combines already-linked object ids with newly created ones, removing duplicates and
 // preserving order (existing first).
 export function mergeObjectLinks(existingIds, createdIds) {

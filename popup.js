@@ -161,7 +161,54 @@ function renderPropertyFields(type) {
 
 // ---------- object-relation (category-style) fields ----------
 
-async function loadObjectCandidates(spaceId, typeKey, container, token) {
+function closeObjectDropdowns() {
+  for (const panel of els.objectRelationFields.querySelectorAll(".ms-panel")) {
+    panel.classList.add("hidden");
+  }
+  for (const trigger of els.objectRelationFields.querySelectorAll(".ms-trigger")) {
+    trigger.setAttribute("aria-expanded", "false");
+  }
+}
+
+function updateMsSummary(section) {
+  const summary = section.querySelector(".ms-trigger-label");
+  const selected = section.querySelectorAll(".ms-options input:checked").length;
+  const added = Array.from(section.querySelectorAll(".object-new")).filter(
+    (i) => i.value.trim()
+  ).length;
+  const total = selected + added;
+  summary.textContent = total > 0 ? `${total} selected` : `Select ${section.dataset.relationName}`;
+}
+
+function addNewObjectRow(section) {
+  const news = section.querySelector(".ms-news");
+  const row = document.createElement("div");
+  row.className = "ms-option ms-new-row";
+
+  const input = document.createElement("input");
+  input.type = "text";
+  input.className = "object-new";
+  input.placeholder = `New ${section.dataset.relationName}`;
+  input.addEventListener("input", () => updateMsSummary(section));
+
+  const remove = document.createElement("button");
+  remove.type = "button";
+  remove.className = "ms-remove";
+  remove.textContent = "×";
+  remove.setAttribute("aria-label", "Remove");
+  remove.addEventListener("click", () => {
+    row.remove();
+    updateMsSummary(section);
+  });
+
+  row.appendChild(input);
+  row.appendChild(remove);
+  news.appendChild(row);
+  input.focus();
+  updateMsSummary(section);
+}
+
+async function loadObjectCandidates(spaceId, typeKey, container, token, section) {
   const response = await sendMessage({ type: "SEARCH_OBJECTS", spaceId, typeKey });
   if (token !== objectRenderToken || !container.isConnected) return;
   container.innerHTML = "";
@@ -169,7 +216,7 @@ async function loadObjectCandidates(spaceId, typeKey, container, token) {
   if (!response.ok) {
     const hint = document.createElement("p");
     hint.className = "field-hint";
-    hint.textContent = "Couldn't load existing objects.";
+    hint.textContent = `Couldn't load existing ${section.dataset.relationName} options.`;
     container.appendChild(hint);
     return;
   }
@@ -178,17 +225,18 @@ async function loadObjectCandidates(spaceId, typeKey, container, token) {
   if (objects.length === 0) {
     const hint = document.createElement("p");
     hint.className = "field-hint";
-    hint.textContent = "None yet. Type a name below to create one.";
+    hint.textContent = "None yet. Use the button below to add one.";
     container.appendChild(hint);
     return;
   }
 
   for (const obj of objects) {
     const wrapper = document.createElement("label");
-    wrapper.className = "tag-option";
+    wrapper.className = "ms-option";
     const input = document.createElement("input");
     input.type = "checkbox";
     input.value = obj.id;
+    input.addEventListener("change", () => updateMsSummary(section));
     wrapper.appendChild(input);
     wrapper.appendChild(document.createTextNode(obj.name || "Untitled"));
     container.appendChild(wrapper);
@@ -209,30 +257,75 @@ function renderObjectRelationFields(type) {
     section.className = "object-relation";
     section.dataset.propertyKey = relation.key;
     section.dataset.linkedTypeKey = linkedType.key;
+    section.dataset.relationName = relation.name;
 
     const label = document.createElement("label");
     label.textContent = relation.name;
     section.appendChild(label);
 
+    const ms = document.createElement("div");
+    ms.className = "ms";
+
+    const trigger = document.createElement("button");
+    trigger.type = "button";
+    trigger.className = "ms-trigger";
+    trigger.setAttribute("aria-expanded", "false");
+    const triggerLabel = document.createElement("span");
+    triggerLabel.className = "ms-trigger-label";
+    triggerLabel.textContent = `Select ${relation.name}`;
+    const caret = document.createElement("span");
+    caret.className = "ms-caret";
+    caret.textContent = "▾";
+    trigger.appendChild(triggerLabel);
+    trigger.appendChild(caret);
+
+    const panel = document.createElement("div");
+    panel.className = "ms-panel hidden";
+    panel.addEventListener("click", (event) => event.stopPropagation());
+
     const options = document.createElement("div");
-    options.className = "tag-options object-options";
+    options.className = "ms-options";
     const loading = document.createElement("p");
     loading.className = "field-hint";
     loading.textContent = "Loading...";
     options.appendChild(loading);
-    section.appendChild(options);
 
-    const newInput = document.createElement("input");
-    newInput.type = "text";
-    newInput.className = "object-new";
-    newInput.placeholder = `New ${linkedType.name}`;
-    section.appendChild(newInput);
+    const news = document.createElement("div");
+    news.className = "ms-news";
 
+    const addBtn = document.createElement("button");
+    addBtn.type = "button";
+    addBtn.className = "ms-add";
+    addBtn.textContent = `+ Add new ${relation.name}`;
+    addBtn.addEventListener("click", () => addNewObjectRow(section));
+
+    panel.appendChild(options);
+    panel.appendChild(news);
+    panel.appendChild(addBtn);
+
+    trigger.addEventListener("click", (event) => {
+      event.stopPropagation();
+      const wasOpen = !panel.classList.contains("hidden");
+      closeObjectDropdowns();
+      if (!wasOpen) {
+        panel.classList.remove("hidden");
+        trigger.setAttribute("aria-expanded", "true");
+      }
+    });
+
+    ms.appendChild(trigger);
+    ms.appendChild(panel);
+    section.appendChild(ms);
     els.objectRelationFields.appendChild(section);
 
-    loadObjectCandidates(spaceId, linkedType.key, options, token);
+    loadObjectCandidates(spaceId, linkedType.key, options, token, section);
   }
 }
+
+document.addEventListener("click", closeObjectDropdowns);
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape") closeObjectDropdowns();
+});
 
 function renderForTypeChange() {
   const type = currentType();
@@ -304,16 +397,17 @@ function collectObjectLinks() {
   const sections = els.objectRelationFields.querySelectorAll(".object-relation");
   for (const section of sections) {
     const existingIds = Array.from(
-      section.querySelectorAll(".object-options input:checked")
+      section.querySelectorAll(".ms-options input:checked")
     ).map((i) => i.value);
-    const newInput = section.querySelector(".object-new");
-    const newName = newInput ? newInput.value.trim() : "";
-    if (existingIds.length === 0 && !newName) continue;
+    const newNames = Array.from(section.querySelectorAll(".object-new"))
+      .map((i) => i.value.trim())
+      .filter(Boolean);
+    if (existingIds.length === 0 && newNames.length === 0) continue;
     links.push({
       propertyKey: section.dataset.propertyKey,
       linkedTypeKey: section.dataset.linkedTypeKey,
       existingIds,
-      newName
+      newNames
     });
   }
   return links;
